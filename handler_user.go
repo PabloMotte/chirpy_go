@@ -26,15 +26,25 @@ type userUpdateRequest struct {
 }
 
 type userCreateResponseValid struct {
-	Id        string `json:"id"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
-	Email     string `json:"email"`
+	Id          string `json:"id"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+	Email       string `json:"email"`
+	IsChirpyRed bool   `json:"is_chirpy_red"`
 }
 
 type userLoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+type polkaWebhookRequest struct {
+	Event string                  `json:"event"`
+	Data  polkaWebhookRequestData `json:"data"`
+}
+
+type polkaWebhookRequestData struct {
+	UserID string `json:"user_id"`
 }
 
 type userLoginResponseValid struct {
@@ -44,6 +54,7 @@ type userLoginResponseValid struct {
 	Email        string `json:"email"`
 	Token        string `json:"token"`
 	RefreshToken string `json:"refresh_token"`
+	IsChirpyRed  bool   `json:"is_chirpy_red"`
 }
 
 type userRefreshResponseValid struct {
@@ -116,16 +127,22 @@ func (cfg *apiConfig) loginUserHandler(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		respBody := userLoginResponseValid{
-			Id:           user.ID.String(),
-			CreatedAt:    user.CreatedAt.Format(time.UnixDate),
-			UpdatedAt:    user.UpdatedAt.Format(time.UnixDate),
-			Email:        user.Email,
-			Token:        new_token,
-			RefreshToken: new_refresh_token,
-		}
+		respBody := buildUserResponse(user)
+		respBody.Token = new_token
+		respBody.RefreshToken = new_refresh_token
 		cfg.responseWithJSON(http.StatusOK, respBody, w, r)
 	}
+}
+
+func buildUserResponse(user database.User) userLoginResponseValid {
+	respBody := userLoginResponseValid{
+		Id:          user.ID.String(),
+		CreatedAt:   user.CreatedAt.Format(time.UnixDate),
+		UpdatedAt:   user.UpdatedAt.Format(time.UnixDate),
+		Email:       user.Email,
+		IsChirpyRed: user.IsChirpyRed,
+	}
+	return respBody
 }
 
 func getAccessJWTExpiryDuration() (time.Duration, error) {
@@ -236,14 +253,9 @@ func (cfg *apiConfig) updateUserHandler(w http.ResponseWriter, r *http.Request) 
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		respBody := userLoginResponseValid{
-			Id:        user.ID.String(),
-			CreatedAt: user.CreatedAt.Format(time.UnixDate),
-			UpdatedAt: user.UpdatedAt.Format(time.UnixDate),
-			Email:     user.Email,
-			Token:     new_token,
-			RefreshToken: new_refresh_token,
-		}
+		respBody := buildUserResponse(user)
+		respBody.Token = new_token
+		respBody.RefreshToken = new_refresh_token
 		cfg.responseWithJSON(http.StatusOK, respBody, w, r)
 	}
 }
@@ -296,10 +308,11 @@ func (cfg *apiConfig) createUserHandler(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		respBody := userCreateResponseValid{
-			Id:        user.ID.String(),
-			CreatedAt: user.CreatedAt.Format(time.UnixDate),
-			UpdatedAt: user.UpdatedAt.Format(time.UnixDate),
-			Email:     user.Email,
+			Id:          user.ID.String(),
+			CreatedAt:   user.CreatedAt.Format(time.UnixDate),
+			UpdatedAt:   user.UpdatedAt.Format(time.UnixDate),
+			Email:       user.Email,
+			IsChirpyRed: user.IsChirpyRed,
 		}
 		cfg.responseWithJSON(http.StatusCreated, respBody, w, r)
 	}
@@ -394,6 +407,48 @@ func (cfg *apiConfig) revokeUserHandler(w http.ResponseWriter, r *http.Request) 
 				Error: fmt.Sprintf("Invalid authentication token: %v", err),
 			}
 			cfg.responseWithJSON(http.StatusUnauthorized, respBody, w, r)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (cfg *apiConfig) polkaWebhookHandler(w http.ResponseWriter, r *http.Request) {
+	decoder := json.NewDecoder(r.Body)
+	polkaWebhookReq := polkaWebhookRequest{}
+	err := decoder.Decode(&polkaWebhookReq)
+	if err != nil {
+		log.Printf("Error decoding parameters: %s", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	log.Printf("user in: %q\n", polkaWebhookReq.Data.UserID)
+	if polkaWebhookReq.Event == "user.upgraded" {
+		user_id, err := uuid.Parse(polkaWebhookReq.Data.UserID)
+		if err != nil {
+			log.Printf("Error decoding UUID %q: %s", polkaWebhookReq.Data.UserID, err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		log.Printf("found user: %q\n", user_id.String())
+		user, err := cfg.dbQueries.GetUserByID(r.Context(), user_id)
+		if err != nil {
+			if err == sql.ErrNoRows {
+				w.WriteHeader(http.StatusNotFound)
+			} else {
+				log.Printf("Error finding user: %s", err)
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+			return
+		}
+		updChirpyRedParms := database.UpdateUserChirpyRedParams{
+			ID:          user.ID,
+			IsChirpyRed: true,
+		}
+		err = cfg.dbQueries.UpdateUserChirpyRed(r.Context(), updChirpyRedParms)
+		if err != nil {
+			log.Printf("Error updating user %q: %s", user.ID, err)
+			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 	}

@@ -128,7 +128,7 @@ func (cfg *apiConfig) deleteChirpHandler(w http.ResponseWriter, r *http.Request)
 	}
 	if chirp.UserID != passed_uuid {
 		respBody := chirpyResponseError{
-			Error: fmt.Sprintf("Not authorised to delete that chirp"),
+			Error: "Not authorised to delete that chirp",
 		}
 		cfg.responseWithJSON(http.StatusForbidden, respBody, w, r)
 		return

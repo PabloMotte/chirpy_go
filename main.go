@@ -70,6 +70,8 @@ func main() {
 	chirpy_go.HandleFunc("POST /api/refresh", apiCfg.refreshUserHandler)
 	// the POST /api/revoke endpoint revokes a user's access token
 	chirpy_go.HandleFunc("POST /api/revoke", apiCfg.revokeUserHandler)
+	// the POST /api/polka/webhooks endpoint sets a user's is_chirpy_red flag
+	chirpy_go.HandleFunc("POST /api/polka/webhooks", apiCfg.polkaWebhookHandler)
 
 	// the /admin/ subtree...
 	// the /admin/metrics endpoint displays the number of requests handled under the /app/ subtree
