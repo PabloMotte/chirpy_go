@@ -414,15 +414,25 @@ func (cfg *apiConfig) revokeUserHandler(w http.ResponseWriter, r *http.Request) 
 }
 
 func (cfg *apiConfig) polkaWebhookHandler(w http.ResponseWriter, r *http.Request) {
+	apikey, err := auth.GetAPIKey(r.Header)
+	if err != nil {
+		log.Printf("Error retrieving API key: %s", err)
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if apikey != cfg.polka_key {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
 	decoder := json.NewDecoder(r.Body)
 	polkaWebhookReq := polkaWebhookRequest{}
-	err := decoder.Decode(&polkaWebhookReq)
+	err = decoder.Decode(&polkaWebhookReq)
 	if err != nil {
 		log.Printf("Error decoding parameters: %s", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	log.Printf("user in: %q\n", polkaWebhookReq.Data.UserID)
+	// log.Printf("user in: %q\n", polkaWebhookReq.Data.UserID)
 	if polkaWebhookReq.Event == "user.upgraded" {
 		user_id, err := uuid.Parse(polkaWebhookReq.Data.UserID)
 		if err != nil {

@@ -20,6 +20,7 @@ type apiConfig struct {
 	dbQueries      *database.Queries
 	platform       string
 	jwt_secret     string
+	polka_key      string
 }
 
 type chirpyResponseError struct {
@@ -40,9 +41,13 @@ func main() {
 		dbQueries:      database.New(db),
 		platform:       os.Getenv("PLATFORM"),
 		jwt_secret:     os.Getenv("JWT_SECRET"),
+		polka_key:      os.Getenv("POLKA_KEY"),
 	}
 	if len(apiCfg.jwt_secret) < 1 {
 		log.Fatal("JWT_SECRET required")
+	}
+	if len(apiCfg.polka_key) < 1 {
+		log.Print("POLKA_KEY missing")
 	}
 	chirpy_go := http.NewServeMux()
 

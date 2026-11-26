@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 )
 
-
 func MakeJWT(userID uuid.UUID, tokenSecret string, expiresIn time.Duration) (string, error) {
 	// Create a new token object, specifying signing method as HS256 and the claims
 	// you would like it to contain.
@@ -67,6 +66,21 @@ func GetBearerToken(headers http.Header) (string, error) {
 	}
 	splitAuth := strings.Split(authHeader, " ")
 	if len(splitAuth) < 2 || splitAuth[0] != "Bearer" {
+		fmt.Printf("len: %d, split[0]=%q\n", len(splitAuth), splitAuth[0])
+		return "", errors.New("malformed authorization header")
+	}
+
+	return splitAuth[1], nil
+}
+
+func GetAPIKey(headers http.Header) (string, error) {
+	// Look in headers for "ApiKey TOKEN_STRING" and keep only the TOKEN_STRING
+	authHeader := headers.Get("Authorization")
+	if authHeader == "" {
+		return "", errors.New("no auth header included in request")
+	}
+	splitAuth := strings.Split(authHeader, " ")
+	if len(splitAuth) < 2 || splitAuth[0] != "ApiKey" {
 		fmt.Printf("len: %d, split[0]=%q\n", len(splitAuth), splitAuth[0])
 		return "", errors.New("malformed authorization header")
 	}
