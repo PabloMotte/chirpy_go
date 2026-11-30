@@ -30,7 +30,17 @@ type chirpResponseValid struct {
 }
 
 func (cfg *apiConfig) getChirpsHandler(w http.ResponseWriter, r *http.Request) {
-	dbChirps, err := cfg.dbQueries.GetAllChirps(r.Context())
+	user_id := uuid.Nil
+	s := r.URL.Query().Get("author_id")
+	user_id, err := uuid.Parse(s)
+	if err != nil && len(s) > 0 {
+		log.Printf("Error parsing UUID %q: %s", s, err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	} else if len(s) == 0 {
+		user_id = uuid.Nil
+	}
+	dbChirps, err := cfg.dbQueries.GetAllChirps(r.Context(), user_id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			// log.Printf("No chirps available")

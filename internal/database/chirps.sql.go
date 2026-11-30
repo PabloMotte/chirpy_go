@@ -76,11 +76,12 @@ func (q *Queries) DeleteChirpByID(ctx context.Context, id uuid.UUID) error {
 const getAllChirps = `-- name: GetAllChirps :many
 SELECT id, created_at, updated_at, body, user_id
 FROM chirps
+WHERE (user_id = $1 or $1 is null)
 ORDER BY created_at
 `
 
-func (q *Queries) GetAllChirps(ctx context.Context) ([]Chirp, error) {
-	rows, err := q.db.QueryContext(ctx, getAllChirps)
+func (q *Queries) GetAllChirps(ctx context.Context, userID uuid.UUID) ([]Chirp, error) {
+	rows, err := q.db.QueryContext(ctx, getAllChirps, userID)
 	if err != nil {
 		return nil, err
 	}

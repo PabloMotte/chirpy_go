@@ -12,6 +12,7 @@ RETURNING *;
 -- name: GetAllChirps :many
 SELECT id, created_at, updated_at, body, user_id
 FROM chirps
+WHERE (user_id = $1 or $1 is null)
 ORDER BY created_at
 ;
 
