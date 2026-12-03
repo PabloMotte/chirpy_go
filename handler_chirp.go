@@ -29,18 +29,41 @@ type chirpResponseValid struct {
 	UserID    string `json:"user_id"`
 }
 
+func authorIDFromRequest(r *http.Request) (uuid.UUID, error) {
+	authorIDString := r.URL.Query().Get("author_id")
+	if authorIDString == "" {
+		return uuid.Nil, nil
+	}
+	authorID, err := uuid.Parse(authorIDString)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return authorID, nil
+}
+
 func (cfg *apiConfig) getChirpsHandler(w http.ResponseWriter, r *http.Request) {
-	user_id := uuid.Nil
-	s := r.URL.Query().Get("author_id")
-	user_id, err := uuid.Parse(s)
-	if err != nil && len(s) > 0 {
-		log.Printf("Error parsing UUID %q: %s", s, err)
+	sort_order := "ASC"
+	s := r.URL.Query().Get("sort")
+	if s == "desc" {
+		sort_order = "DESC"
+	}
+	authorID, err := authorIDFromRequest(r)
+	if err != nil {
+		log.Printf("Error parsing UUID %q: %s", authorID, err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
-	} else if len(s) == 0 {
-		user_id = uuid.Nil
 	}
-	dbChirps, err := cfg.dbQueries.GetAllChirps(r.Context(), user_id)
+	get_chirp_parms := database.GetChirpsByAuthorParams{
+		UserID:    authorID,
+		SortOrder: sort_order,
+	}
+	// dbChirps, err := cfg.dbQueries.GetAllChirps(r.Context(), get_chirp_parms)
+	var dbChirps []database.Chirp
+	if authorID != uuid.Nil {
+		dbChirps, err = cfg.dbQueries.GetChirpsByAuthor(r.Context(), get_chirp_parms)
+	} else {
+		dbChirps, err = cfg.dbQueries.GetAllChirps(r.Context(), sort_order)
+	}
 	if err != nil {
 		if err == sql.ErrNoRows {
 			// log.Printf("No chirps available")
@@ -51,6 +74,7 @@ func (cfg *apiConfig) getChirpsHandler(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
+	log.Printf("dbChirps = %v", len(dbChirps))
 	chirps := []chirpResponseValid{}
 	for _, dbChirp := range dbChirps {
 		chirps = append(chirps, chirpResponseValid{

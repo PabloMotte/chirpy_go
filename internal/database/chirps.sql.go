@@ -76,12 +76,12 @@ func (q *Queries) DeleteChirpByID(ctx context.Context, id uuid.UUID) error {
 const getAllChirps = `-- name: GetAllChirps :many
 SELECT id, created_at, updated_at, body, user_id
 FROM chirps
-WHERE (user_id = $1 or $1 is null)
-ORDER BY created_at
+ORDER BY (case when $1::text = 'ASC' then created_at end) ASC,
+ (case when $1::text = 'DESC' then created_at end) DESC
 `
 
-func (q *Queries) GetAllChirps(ctx context.Context, userID uuid.UUID) ([]Chirp, error) {
-	rows, err := q.db.QueryContext(ctx, getAllChirps, userID)
+func (q *Queries) GetAllChirps(ctx context.Context, sortOrder string) ([]Chirp, error) {
+	rows, err := q.db.QueryContext(ctx, getAllChirps, sortOrder)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +126,47 @@ func (q *Queries) GetChirp(ctx context.Context, id uuid.UUID) (Chirp, error) {
 		&i.UserID,
 	)
 	return i, err
+}
+
+const getChirpsByAuthor = `-- name: GetChirpsByAuthor :many
+SELECT id, created_at, updated_at, body, user_id FROM chirps
+WHERE user_id = $1
+ORDER BY (case when $2::text = 'ASC' then created_at end) ASC,
+ (case when $2::text = 'DESC' then created_at end) DESC
+`
+
+type GetChirpsByAuthorParams struct {
+	UserID    uuid.UUID
+	SortOrder string
+}
+
+func (q *Queries) GetChirpsByAuthor(ctx context.Context, arg GetChirpsByAuthorParams) ([]Chirp, error) {
+	rows, err := q.db.QueryContext(ctx, getChirpsByAuthor, arg.UserID, arg.SortOrder)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Chirp
+	for rows.Next() {
+		var i Chirp
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Body,
+			&i.UserID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getChirpsByUserID = `-- name: GetChirpsByUserID :one

@@ -12,8 +12,15 @@ RETURNING *;
 -- name: GetAllChirps :many
 SELECT id, created_at, updated_at, body, user_id
 FROM chirps
-WHERE (user_id = $1 or $1 is null)
-ORDER BY created_at
+ORDER BY (case when sqlc.arg(sort_order)::text = 'ASC' then created_at end) ASC,
+ (case when sqlc.arg(sort_order)::text = 'DESC' then created_at end) DESC
+;
+
+-- name: GetChirpsByAuthor :many
+SELECT * FROM chirps
+WHERE user_id = $1
+ORDER BY (case when sqlc.arg(sort_order)::text = 'ASC' then created_at end) ASC,
+ (case when sqlc.arg(sort_order)::text = 'DESC' then created_at end) DESC
 ;
 
 -- name: GetChirp :one
